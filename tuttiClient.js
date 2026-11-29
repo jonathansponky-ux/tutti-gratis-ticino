@@ -34,9 +34,6 @@ query SearchListingsByConstraints(
           formattedPrice
           seoInformation {
             numericPrice
-            deSlug
-            frSlug
-            itSlug
           }
           primaryCategory {
             categoryID
@@ -45,15 +42,12 @@ query SearchListingsByConstraints(
           postcodeInformation {
             postcode
             locationName
-            canton
-            cantonKey
           }
           sellerInfo {
             alias
-            companyAd
           }
           thumbnail {
-            normalRendition: rendition(width: 480, height: 360) {
+            normalRendition: rendition(width: 235, height: 167) {
               src
             }
           }
@@ -571,9 +565,9 @@ export class TuttiAdapter {
 
     const variables = {
       query: radar.query || null,
-      constraints: Object.keys(constraints).length > 0 ? constraints : null,
+      constraints: null,
       category: radar.category || null,
-      first: Math.max(limit, 50),
+      first: 100,
       offset: 0,
       sort: 'TIMESTAMP',
       direction: 'DESCENDING',

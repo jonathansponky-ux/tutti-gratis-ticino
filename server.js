@@ -332,10 +332,12 @@ if (isMain) {
 
   process.on('SIGINT', () => {
     monitor.stop();
-    server.close(() => process.exit(0));
+    server.close();
+    process.exit(0);
   });
   process.on('SIGTERM', () => {
     monitor.stop();
-    server.close(() => process.exit(0));
+    server.close();
+    process.exit(0);
   });
 }
