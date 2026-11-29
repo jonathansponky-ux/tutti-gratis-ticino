@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tutti Gratis Ticino — Radar Istantaneo</title>
+  <meta name="description" content="Monitor istantaneo per annunci gratuiti su tutti.ch in Ticino con filtri ufficiali tutti.ch e notifiche push ntfy.sh." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="ticino-red"></span>
+            <span class="ticino-blue"></span>
+          </div>
+          <div>
+            <h1>Tutti Gratis Ticino</h1>
+            <p class="subtitle">Radar istantaneo tutti.ch · Notifiche push ntfy.sh</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="status-pill" id="engineStatusPill" role="status" aria-live="polite">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">Connessione...</span>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btnToggleMonitor">Pausa</button>
+          <button type="button" class="btn btn-primary" id="btnScanNow">Scansiona ora</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- Banner di configurazione iniziale se topic ntfy mancante -->
+      <section class="setup-banner hidden" id="setupBanner" aria-label="Configurazione notifiche">
+        <div class="setup-banner-content">
+          <div>
+            <h2>Collega il tuo telefono con ntfy.sh in 30 secondi</h2>
+            <p>
+              Non hai ancora impostato un topic ntfy.sh. Installa l'app gratuita <strong>ntfy</strong> su iPhone o Android,
+              scegli un nome segreto qui nelle Impostazioni e riceverai le notifiche istantanee appena esce qualcosa gratis in Ticino.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnGoToSetup">Configura ntfy.sh</button>
+        </div>
+      </section>
+
+      <!-- Riepilogo compatto -->
+      <section class="metrics-strip" aria-label="Stato del motore">
+        <div class="metric-item">
+          <span class="metric-label">Radar attivi</span>
+          <strong class="metric-value" id="metricRadars">0</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Controlli eseguiti</span>
+          <strong class="metric-value" id="metricScans">0</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Notifiche inviate</span>
+          <strong class="metric-value" id="metricNotified">0</strong>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Prossimo controllo</span>
+          <strong class="metric-value" id="metricNextScan">—</strong>
+        </div>
+      </section>
+
+      <!-- Navigazione a schede -->
+      <nav class="tabs" role="tablist" aria-label="Sezioni pannello">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="radars" id="tabBtnRadars">
+          I tuoi Radar
+        </button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="feed" id="tabBtnFeed">
+          Annunci Trovati <span class="tab-count" id="feedCountBadge">0</span>
+        </button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="settings" id="tabBtnSettings">
+          Notifiche ntfy.sh &amp; Motore
+        </button>
+      </nav>
+
+      <!-- TAB 1: RADAR & FILTRI UFFICIALI -->
+      <section class="tab-panel active" id="panel-radars" role="tabpanel">
+        <div class="section-header">
+          <div>
+            <h2>Filtri Ufficiali tutti.ch</h2>
+            <p class="section-desc">
+              Ogni radar utilizza gli stessi parametri ufficiali dell'app tutti.ch (località, categorie, solo gratis, tipo inserzionista)
+              oppure un link copiato direttamente da tutti.ch.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnNewRadar">+ Nuovo Radar</button>
+        </div>
+
+        <div class="radar-grid" id="radarList"></div>
+      </section>
+
+      <!-- TAB 2: ANNUNCI TROVATI (LIVE FEED) -->
+      <section class="tab-panel" id="panel-feed" role="tabpanel">
+        <div class="section-header">
+          <div>
+            <h2>Nuovi annunci intercettati</h2>
+            <p class="section-desc">
+              Si aggiorna automaticamente in tempo reale appena il motore rileva un nuovo annuncio corrispondente ai tuoi radar.
+            </p>
+          </div>
+          <button type="button" class="btn btn-ghost" id="btnClearHistory">Svuota elenco</button>
+        </div>
+
+        <div class="feed-list" id="feedList"></div>
+      </section>
+
+      <!-- TAB 3: IMPOSTAZIONI NTFY & MOTORE -->
+      <section class="tab-panel" id="panel-settings" role="tabpanel">
+        <div class="settings-layout">
+          <div class="card">
+            <h2>Notifiche push sul telefono (ntfy.sh)</h2>
+            <p class="section-desc">
+              Gratuito, senza registrazione e istantaneo su iOS e Android.
+            </p>
+
+            <ol class="steps-list">
+              <li>Scarica l'app gratuita <strong>ntfy</strong> da App Store (iPhone) o Google Play (Android).</li>
+              <li>Genera o scrivi qui sotto un <strong>Topic segreto</strong> (es. <code>tutti-ticino-gratis-a8f3</code>) e salva.</li>
+              <li>Nell'app ntfy sul telefono tocca <strong>+</strong> e inserisci esattamente lo stesso Topic.</li>
+              <li>Premi <strong>Invia notifica di test</strong> qui sotto: il telefono suonerà subito!</li>
+            </ol>
+
+            <form id="ntfyForm" class="form-stack">
+              <div class="field">
+                <label for="ntfyTopic">Topic segreto ntfy.sh</label>
+                <div class="input-with-btn">
+                  <input type="text" id="ntfyTopic" placeholder="es. tutti-ticino-gratis-94a2" autocomplete="off" />
+                  <button type="button" class="btn btn-secondary" id="btnGenerateTopic">Genera</button>
+                </div>
+                <small class="hint">Scegli un nome unico: chi conosce il nome del topic può ricevere le notifiche.</small>
+              </div>
+
+              <div class="ntfy-deeplink hidden" id="ntfyDeepLinkBox">
+                <span>Apri dal telefono:</span>
+                <a id="ntfyDeepLink" href="#" target="_blank" rel="noopener">ntfy://ntfy.sh/...</a>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="ntfyPriority">Urgenza notifica</label>
+                  <select id="ntfyPriority">
+                    <option value="5">Massima (suona sempre subito)</option>
+                    <option value="4" selected>Alta (consigliata · istantanea)</option>
+                    <option value="3">Normale</option>
+                    <option value="2">Bassa (silenziosa)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="ntfyServer">Server ntfy</label>
+                  <input type="url" id="ntfyServer" value="https://ntfy.sh" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="ntfyToken">Access Token (opzionale)</label>
+                <input type="password" id="ntfyToken" placeholder="Lascia vuoto per ntfy.sh pubblico" autocomplete="off" />
+              </div>
+
+              <div class="checkbox-row">
+                <label class="switch-label">
+                  <input type="checkbox" id="ntfyIncludePhoto" checked />
+                  <span>Includi foto dell'annuncio nella notifica</span>
+                </label>
+              </div>
+
+              <div class="checkbox-row">
+                <label class="switch-label">
+                  <input type="checkbox" id="ntfyQuietHours" />
+                  <span>Attiva fascia silenziosa notturna</span>
+                </label>
+              </div>
+
+              <div class="form-row hidden" id="quietHoursRow">
+                <div class="field">
+                  <label for="ntfyQuietStart">Dalle</label>
+                  <input type="time" id="ntfyQuietStart" value="23:00" />
+                </div>
+                <div class="field">
+                  <label for="ntfyQuietEnd">Alle</label>
+                  <input type="time" id="ntfyQuietEnd" value="07:00" />
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btnSaveNtfy">Salva impostazioni ntfy</button>
+                <button type="button" class="btn btn-secondary" id="btnTestNtfy">Invia notifica di test</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Velocità di controllo &amp; Registro live</h2>
+            <p class="section-desc">
+              Più basso è l'intervallo, più la notifica è istantanea. Consigliato: <strong>15–25 secondi</strong> per evitare blocchi da tutti.ch.
+            </p>
+
+            <form id="monitorForm" class="form-stack">
+              <div class="field">
+                <label for="pollInterval">
+                  Controlla tutti.ch ogni <strong id="pollIntervalValue">20</strong> secondi
+                </label>
+                <input type="range" id="pollInterval" min="10" max="120" step="5" value="20" />
+                <div class="range-labels">
+                  <span>10s (ultra rapido)</span>
+                  <span>20s (ideale)</span>
+                  <span>60s</span>
+                  <span>120s</span>
+                </div>
+              </div>
+
+              <div class="engine-info-box">
+                <span class="metric-label">Motore API attivo</span>
+                <div id="engineModeLabel">—</div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Aggiorna velocità</button>
+              </div>
+            </form>
+
+            <div class="logs-section">
+              <div class="logs-header">
+                <h3>Registro attività in tempo reale</h3>
+              </div>
+              <div class="logs-box" id="logsBox"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL EDITOR RADAR (FILTRI UFFICIALI TUTTI.CH) -->
+  <div class="modal-backdrop hidden" id="radarModal" role="dialog" aria-modal="true" aria-labelledby="radarModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="radarModalTitle">Configura Radar tutti.ch</h2>
+        <button type="button" class="icon-btn" id="btnCloseModal" aria-label="Chiudi">✕</button>
+      </div>
+
+      <form id="radarForm" class="modal-body">
+        <input type="hidden" id="radarId" />
+
+        <div class="field">
+          <label for="radarName">Nome del radar</label>
+          <input type="text" id="radarName" required placeholder="es. Tutto Gratis in Ticino, Mobili Gratis Lugano..." />
+        </div>
+
+        <div class="mode-switcher" role="group" aria-label="Modalità di ricerca">
+          <button type="button" class="mode-btn active" data-mode="filters" id="modeBtnFilters">
+            Filtri ufficiali tutti.ch
+          </button>
+          <button type="button" class="mode-btn" data-mode="url" id="modeBtnUrl">
+            Incolla link da tutti.ch
+          </button>
+        </div>
+
+        <!-- MODALITÀ 1: FILTRI UFFICIALI -->
+        <div id="modeFiltersSection" class="form-stack">
+          <div class="field">
+            <label for="radarQuery">Parola chiave (opzionale)</label>
+            <input type="text" id="radarQuery" placeholder="Lascia vuoto per ricevere TUTTO ciò che è gratis" />
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="radarLocationSelect">Regione / Comune (ufficiale tutti.ch)</label>
+              <select id="radarLocationSelect"></select>
+            </div>
+            <div class="field">
+              <label for="radarPostcode">Filtro CAP opzionale</label>
+              <input type="text" id="radarPostcode" placeholder="es. 6900, 6901 oppure 65" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="radarCategory">Categoria ufficiale tutti.ch</label>
+              <select id="radarCategory"></select>
+            </div>
+            <div class="field">
+              <label for="radarSubcategory">Sottocategoria (opzionale)</label>
+              <select id="radarSubcategory" disabled>
+                <option value="">Tutte le sottocategorie</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="price-box">
+            <label class="switch-label">
+              <input type="checkbox" id="radarFreeOnly" checked />
+              <span><strong>Solo Gratis (CHF 0)</strong> — filtro ufficiale gratuito tutti.ch</span>
+            </label>
+
+            <div class="form-row hidden" id="priceRangeRow">
+              <div class="field">
+                <label for="radarPriceMin">Prezzo da (CHF)</label>
+                <input type="number" id="radarPriceMin" min="0" placeholder="0" />
+              </div>
+              <div class="field">
+                <label for="radarPriceMax">Prezzo fino a (CHF)</label>
+                <input type="number" id="radarPriceMax" min="0" placeholder="es. 50" />
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="radarSellerType">Tipo di inserzionista (ufficiale)</label>
+            <select id="radarSellerType"></select>
+          </div>
+
+          <!-- Filtri dinamici ufficiali della categoria caricati da tutti.ch -->
+          <div id="dynamicFiltersContainer" class="dynamic-filters hidden"></div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="radarExclude">Escludi parole (separate da virgola)</label>
+              <input type="text" id="radarExclude" placeholder="cerco, cercasi, compro, scambio" />
+              <small class="hint">Utile per ignorare chi pubblica "Gratis" ma in realtà cerca qualcosa.</small>
+            </div>
+            <div class="field">
+              <label for="radarInclude">Solo se contiene (opzionale)</label>
+              <input type="text" id="radarInclude" placeholder="es. ikea, iphone, bici" />
+            </div>
+          </div>
+        </div>
+
+        <!-- MODALITÀ 2: LINK UFFICIALE TUTTI.CH -->
+        <div id="modeUrlSection" class="form-stack hidden">
+          <div class="field">
+            <label for="radarOfficialUrl">Link di ricerca copiato da tutti.ch</label>
+            <input
+              type="url"
+              id="radarOfficialUrl"
+              placeholder="https://www.tutti.ch/it/q/ticino/Ak8D..."
+            />
+            <small class="hint">
+              Apri tutti.ch, imposta i filtri che vuoi (Ticino, Gratis, categoria, raggio...), copia l'URL dalla barra
+              del browser o da Condividi e incollalo qui: il radar userà esattamente quel token ufficiale.
+            </small>
+            <div class="url-validation" id="urlValidationMsg"></div>
+          </div>
+
+          <div class="field">
+            <label for="radarExcludeUrl">Escludi parole (opzionale)</label>
+            <input type="text" id="radarExcludeUrl" placeholder="cerco, cercasi, compro" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btnCancelModal">Annulla</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveRadar">Salva Radar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

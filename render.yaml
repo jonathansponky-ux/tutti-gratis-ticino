@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: tutti-gratis-ticino
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: NTFY_SERVER
+        value: "https://ntfy.sh"
+      - key: NTFY_TOPIC
+        sync: false
+      - key: POLL_INTERVAL_SECONDS
+        value: "20"
+      - key: PANEL_PASSWORD
+        sync: false
+      - key: TUTTI_CONFIG_JSON
+        sync: false

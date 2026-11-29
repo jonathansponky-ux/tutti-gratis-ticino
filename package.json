@@ -1,0 +1,26 @@
+{
+  "name": "tutti-gratis-ticino",
+  "version": "1.0.0",
+  "description": "Radar istantaneo per annunci gratuiti su tutti.ch in Ticino con filtri ufficiali tutti.ch e notifiche push ntfy.sh",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "TUTTI_DEMO_MODE=1 node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "tutti-api": "^2.1.2"
+  },
+  "keywords": [
+    "tutti.ch",
+    "ticino",
+    "gratis",
+    "ntfy",
+    "notifications",
+    "switzerland"
+  ],
+  "license": "MIT"
+}
