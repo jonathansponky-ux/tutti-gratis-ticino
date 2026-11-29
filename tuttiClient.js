@@ -304,6 +304,49 @@ export class TuttiAdapter {
     this.sdkAvailable = false;
     this.demoCounter = 0;
     this.localityCache = new Map();
+    this.csrfToken = null;
+    this.cookieHeader = '';
+    this.csrfFetchedAt = 0;
+  }
+
+  async #ensureCsrfSession(forceRefresh = false) {
+    const ageMs = Date.now() - this.csrfFetchedAt;
+    if (!forceRefresh && this.csrfToken && this.cookieHeader && ageMs < 15 * 60 * 1000) {
+      return { csrfToken: this.csrfToken, cookieHeader: this.cookieHeader };
+    }
+
+    const res = await this.fetchImpl('https://www.tutti.ch/it', {
+      method: 'GET',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:131.0) Gecko/20100101 Firefox/131.0',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'it-CH,it;q=0.9,en;q=0.5',
+      },
+    });
+
+    const rawCookies =
+      typeof res.headers.getSetCookie === 'function'
+        ? res.headers.getSetCookie()
+        : res.headers.get('set-cookie')
+          ? [res.headers.get('set-cookie')]
+          : [];
+
+    const pairs = [];
+    let token = null;
+    for (const c of rawCookies) {
+      const firstPart = String(c).split(';')[0].trim();
+      if (!firstPart) continue;
+      pairs.push(firstPart);
+      if (firstPart.startsWith('tutti_csrftoken=')) {
+        token = firstPart.slice('tutti_csrftoken='.length).trim();
+      }
+    }
+
+    this.cookieHeader = pairs.join('; ');
+    this.csrfToken = token;
+    this.csrfFetchedAt = Date.now();
+    return { csrfToken: this.csrfToken, cookieHeader: this.cookieHeader };
   }
 
   async #ensureSdk() {
@@ -330,7 +373,7 @@ export class TuttiAdapter {
     if (this.sdkAvailable) {
       return { mode: 'tutti-api', label: 'API Ufficiale tutti.ch (SDK tutti-api)' };
     }
-    return { mode: 'graphql-direct', label: 'API Ufficiale tutti.ch (GraphQL diretto)' };
+    return { mode: 'graphql-direct', label: 'API Ufficiale tutti.ch (GraphQL + CSRF)' };
   }
 
   async getCategories() {
@@ -475,7 +518,6 @@ export class TuttiAdapter {
       builder = builder.select('companyAd', radar.sellerType);
     }
 
-    // Applica eventuali filtri dinamici ufficiali della categoria
     if (radar.dynamicFilters && typeof radar.dynamicFilters === 'object') {
       for (const [filterKey, filterVal] of Object.entries(radar.dynamicFilters)) {
         if (filterVal === '' || filterVal == null) continue;
@@ -497,6 +539,14 @@ export class TuttiAdapter {
       totalCount: page.totalCount ?? normalized.length,
       listings: normalized.filter((l) => matchesRadarSafetyFilters(l, radar)),
     };
+  }
+
+  async #postGraphqlWithHeaders(payloadStr, headers) {
+    return this.fetchImpl(GRAPHQL_ENDPOINT, {
+      method: 'POST',
+      headers,
+      body: payloadStr,
+    });
   }
 
   async #searchViaDirectGraphql(radar, limit) {
@@ -523,34 +573,66 @@ export class TuttiAdapter {
       query: radar.query || null,
       constraints: Object.keys(constraints).length > 0 ? constraints : null,
       category: radar.category || null,
-      first: Math.max(limit, 40),
+      first: Math.max(limit, 50),
       offset: 0,
       sort: 'TIMESTAMP',
       direction: 'DESCENDING',
     };
 
-    const res = await this.fetchImpl(GRAPHQL_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: '*/*',
-        'Accept-Language': 'it-CH,it;q=0.9,en;q=0.5',
-        Origin: 'https://www.tutti.ch',
-        Referer: 'https://www.tutti.ch/it',
-        'X-Tutti-Hash': hash,
-        'X-Tutti-Source': `web r1.0-${dateStamp}`,
-        'X-Tutti-Client-Identifier': `web/1.0.0+env-live.git-${hash.slice(0, 8)}`,
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-      },
-      body: JSON.stringify({
-        query: SEARCH_LISTINGS_QUERY,
-        variables,
-      }),
+    const payloadStr = JSON.stringify({
+      query: SEARCH_LISTINGS_QUERY,
+      variables,
     });
 
+    // Tentativo 1: Web GraphQL con sessione CSRF ufficiale (tutti_csrftoken + Cookie)
+    const session = await this.#ensureCsrfSession(false);
+    const webHeaders = {
+      'Content-Type': 'application/json',
+      Accept: '*/*',
+      'Accept-Language': 'it-CH,it;q=0.9,en;q=0.5',
+      Origin: 'https://www.tutti.ch',
+      Referer: 'https://www.tutti.ch/it',
+      'X-Tutti-Hash': hash,
+      'X-Tutti-Source': `web r1.0-${dateStamp}`,
+      'X-Tutti-Client-Identifier': `web/1.0.0+env-live.git-${hash.slice(0, 8)}`,
+      'User-Agent':
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:131.0) Gecko/20100101 Firefox/131.0',
+      ...(session.csrfToken ? { 'x-csrf-token': session.csrfToken } : {}),
+      ...(session.cookieHeader ? { Cookie: session.cookieHeader } : {}),
+    };
+
+    let res = await this.#postGraphqlWithHeaders(payloadStr, webHeaders);
+
+    // Se 403, rigenera sessione CSRF una volta
+    if (res.status === 403) {
+      const freshSession = await this.#ensureCsrfSession(true);
+      res = await this.#postGraphqlWithHeaders(payloadStr, {
+        ...webHeaders,
+        'X-Tutti-Hash': crypto.randomUUID(),
+        ...(freshSession.csrfToken ? { 'x-csrf-token': freshSession.csrfToken } : {}),
+        ...(freshSession.cookieHeader ? { Cookie: freshSession.cookieHeader } : {}),
+      });
+    }
+
+    // Tentativo 2: Header client mobile Android (non richiede CSRF web)
+    if (res.status === 403) {
+      const mobileHash = crypto.randomUUID();
+      res = await this.#postGraphqlWithHeaders(payloadStr, {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Accept-Language': 'it-CH',
+        'X-Tutti-Hash': mobileHash,
+        'X-Tutti-Source': 'android 2.50.0',
+        'X-Tutti-Client-Identifier': `android/2.50.0`,
+        'User-Agent': 'okhttp/4.12.0',
+      });
+    }
+
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} da tutti.ch (${res.statusText})`);
+      const errSnippet = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 140);
+      throw new Error(
+        `HTTP ${res.status} da tutti.ch (${res.statusText})${errSnippet ? ` · ${errSnippet}` : ''}`
+      );
     }
 
     const json = await res.json();
